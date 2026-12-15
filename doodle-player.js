@@ -9,7 +9,7 @@ const DoodlePlayer=(()=>{
     if(S.phase!=='dStep')return wait('smile','Look at the big screen!','Mr. Ward is picking chains to reveal.');
     if(!DPLAN)return wait('nap','Hang tight!','Getting your turn ready...');
     const o=order(),n=o.length,j=o.indexOf(pid),s=S.step;
-    if(j<0)return wait('puppy','Watch the big screen!','You are not in this round.');
+    if(j<0)return wait('puppy','You joined mid-game!','Watch the big screen. You will play in the next game.');
     const c=((j-(s-1))%n+n)%n;
     const isDraw=S.kind==='draw';
     const path=`rooms/${code}/doodle/chains/c${c}/s${s}`;

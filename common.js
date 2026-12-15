@@ -5,11 +5,12 @@ const FIREBASE_CONFIG={databaseURL:'https://psquare-5025d-default-rtdb.firebasei
 const FB_VER='10.12.2';
 const MOCK=new URLSearchParams(location.search).has('mock');   // ?mock = offline test mode (same-browser only)
 const MIN_PLAYERS=4, MAX_PLAYERS=20, ANSWER_MAX=70;
-const T={answer:30,vote:20,reveal:14,lashAnswer:30,lashVote:40,dDraw:60,dText:30,tDraw:75,tText:60,tVote:17,tOff:20};
+const T={answer:30,vote:20,reveal:14,lashAnswer:30,lashVote:40,dDraw:60,dText:30,tDraw:75,tText:60,tVote:17,tOff:20,mLie:45,mPick:20};
 const GAMES={
   barklash:{name:'Barklash',desc:'Funny answers. Head-to-head votes.',mood:'smile'},
   doodle:{name:'Doodle Telephone',desc:'Draw it. Describe it. Pass it on.',mood:'paws'},
-  tees:{name:'Tee-rrible Shirts',desc:'Design shirts. Vote on the worst.',mood:'carrier',soon:true}
+  tees:{name:'Tee-rrible Shirts',desc:'Design shirts. Vote on the worst.',mood:'carrier',soon:true},
+  makeup:{name:"Murphy's Make 'Em Up Challenge",short:"Make 'Em Up",desc:'Fool your friends with fake facts.',mood:'judge'}
 };
 const LASH_PTS=[60,40,20];
 const IMG=n=>'img/'+n+'.jpg';

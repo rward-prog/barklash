@@ -133,7 +133,12 @@ window.TeesHost=(()=>{
   async function toFinal(){ await guard(()=>commit({state:{game:'tees',phase:'final',seq:seqNext()}})); }
   const toScore=null;
 
+  const asked=new Set();
   function tick(s){
+    if(s.phase==='tDraw'||s.phase==='tText'){
+      const need=plist().filter(p=>!(TS().prompts||{})[p.id]&&!asked.has(p.id));
+      if(need.length){const u={};need.forEach(p=>{asked.add(p.id);u['tees/prompts/'+p.id]={d1:pick(Tees.DRAW_PROMPTS),d2:pick(Tees.DRAW_PROMPTS),s1:pick(Tees.SLOGAN_PROMPTS),s2:pick(Tees.SLOGAN_PROMPTS)};});commit(u);}
+    }
     if(lock===s.seq)return;
     const t=DB.now(),n=plist().length;
     switch(s.phase){
@@ -146,7 +151,7 @@ window.TeesHost=(()=>{
   }
 
   /* ---------- views ---------- */
-  const SH='min(19rem,calc(100vh - 25rem))';
+  const SH='min(30rem,calc(100vh - 21.5rem),40vw)';
   function chipsView(doneFn){
     const grid=h('div',{class:'chipgrid'});
     plist().forEach(p=>grid.append(h('span',{class:'chip','data-id':p.id,text:p.name})));
@@ -213,7 +218,7 @@ window.TeesHost=(()=>{
     setTimeout(cur.patch,0);
     return h('div',{},
       h('div',{class:'roundhead'},h('div',{},h('h1',{text:'Shirt-off!'}),h('div',{class:'sub',text:'Pick your favorite on your screen. Double points!'})),timerEl(T.tOff)),
-      h('div',{class:'shirts4'},...items.map(it=>shirtCard(it,null,{w:'min(16rem,calc(100vh - 24rem),22vw)'}))),
+      h('div',{class:'shirts4'},...items.map(it=>shirtCard(it,null,{w:'min(17.5rem,calc(100vh - 22rem),22vw)'}))),
       h('div',{class:'bottomrow'},murphy('sideeye','Only one can wear the crown...'),prog));
   }
   function vOffReveal(){

@@ -1,7 +1,7 @@
 'use strict';
 const app=document.getElementById('app');
 const SES='qm_session';
-let TPR=null,DPLAN=null,plLoaded=false,code=null,pid=null,myname='',S=undefined,PL={},PLAN=null,OWN=null,unsubs=[],viewKey='',cur={patch(){}},mainEl,hbTimer=null;
+let MKOWN=null,MKREJ=null,TPR=null,DPLAN=null,plLoaded=false,code=null,pid=null,myname='',S=undefined,PL={},PLAN=null,OWN=null,unsubs=[],viewKey='',cur={patch(){}},mainEl,hbTimer=null;
 const locked={};   // answer key -> text I locked in
 let myVote=null;   // matchup vote side
 let picks=[];      // last lash picks (item ids, in rank order)
@@ -50,10 +50,9 @@ function joinForm(msg){
         if(started||stale){ id=ex[0]; }
         else throw new Error(`Someone is already "${nm}". Try "${nm}2".`);
       } else {
-        if(started)throw new Error("That game already started. Ask Mr. Ward.");
         if(Object.keys(players).length>=MAX_PLAYERS)throw new Error('That room is full.');
         id='p_'+Math.random().toString(36).slice(2,8);
-        await DB.set(`rooms/${c}/players/${id}`,{name:nm,score:0,joined:DB.now(),seen:DB.now()});
+        await DB.set(`rooms/${c}/players/${id}`,{name:nm,score:0,joined:DB.now(),seen:DB.now(),late:started?true:null});
       }
       code=c;pid=id;myname=ex?ex[1].name:nm;
       sessionStorage.setItem(SES,JSON.stringify({code,pid}));
@@ -76,6 +75,8 @@ function attach(){
   unsubs.push(DB.on(`rooms/${code}/lashOwn/${pid}`,v=>{OWN=v;render();}));
   unsubs.push(DB.on(`rooms/${code}/doodle/plan`,v=>{DPLAN=v;render();}));
   unsubs.push(DB.on(`rooms/${code}/tees/prompts/${pid}`,v=>{TPR=v;render();}));
+  unsubs.push(DB.on(`rooms/${code}/mk/own/${pid}`,v=>{MKOWN=v;render();}));
+  unsubs.push(DB.on(`rooms/${code}/mk/reject/${pid}`,v=>{MKREJ=v;render();}));
   clearInterval(hbTimer);
   hbTimer=setInterval(()=>{ if(PL[pid])DB.update(`rooms/${code}/players/${pid}`,{seen:DB.now()}).catch(()=>{}); },5000);
   setInterval(paintTimers,250);
@@ -86,12 +87,12 @@ function render(){
   if(S===undefined)return;
   if(S===null||S.phase==='ended'){ if(viewKey!=='ended'){viewKey='ended';show(wait('nap','Game over!','Thanks for playing. Great job.'));} return; }
   if(plLoaded&&!PL[pid]){ if(viewKey!=='kicked'){ viewKey='kicked'; sessionStorage.removeItem(SES); unsubs.forEach(f=>f()); unsubs=[]; clearInterval(hbTimer); show(h('div',{style:'display:flex;flex-direction:column;gap:1rem'},wait('worried','You were removed from the game.','Ask Mr. Ward if that was a mistake.'),h('button',{class:'btn',text:'Back to join screen',onclick:()=>{location.href=location.pathname;}}))); } return; }
-  const isD=(S.game==='doodle'||S.game==='tees')&&S.phase!=='lobby';
-  const key=[S.phase,S.round,S.idx,S.seq,(PLAN&&S.round&&PLAN['r'+S.round])?1:0,isD&&(S.game==='tees'?(TPR?1:0):(DPLAN?1:0))].join('|');
+  const isD=(S.game==='doodle'||S.game==='tees'||S.game==='makeup')&&S.phase!=='lobby';
+  const key=[S.phase,S.round,S.idx,S.seq,(PLAN&&S.round&&PLAN['r'+S.round])?1:0,isD&&(S.game==='tees'?(TPR?1:0):(S.game==='makeup'?1:(DPLAN?1:0)))].join('|');
   if(key!==viewKey){
     viewKey=key; cur={patch(){}};
     if(S.phase!=='vote'||true){ /* per-phase local state resets on new key */ }
-    const f=isD?(()=>S.game==='tees'?TeesPlayer.view():DoodlePlayer.view()):({lobby:vLobby,answer:vAnswer,vote:vVote,reveal:vReveal,roundscore:vScore,lashAnswer:vLashAnswer,lashVote:vLashVote,lashReveal:vLashReveal,final:vFinal}[S.phase]||(()=>wait('puppy','...')))
+    const f=isD?(()=>S.game==='tees'?TeesPlayer.view():(S.game==='makeup'?MakeupPlayer.view():DoodlePlayer.view())):({lobby:vLobby,answer:vAnswer,vote:vVote,reveal:vReveal,roundscore:vScore,lashAnswer:vLashAnswer,lashVote:vLashVote,lashReveal:vLashReveal,final:vFinal}[S.phase]||(()=>wait('puppy','...')))
     show(f());
   } else cur.patch();
   paintTimers();
@@ -145,7 +146,7 @@ function answerBox(key,prompt,label){
 }
 function vAnswer(){
   const r=S.round, as=myAssign(r);
-  if(!as.length)return wait('nap','Hang tight!','Getting your prompt...');
+  if(!as.length)return (PLAN&&PLAN['r'+r])?wait('puppy','You joined mid-round!','Watch the big screen and vote on the answers. You will play in Last Lash.'):wait('nap','Hang tight!','Getting your prompt...');
   return h('div',{style:'display:flex;flex-direction:column;gap:1rem'},
     h('div',{class:'center',text:`Round ${r}`,style:'font-family:var(--font-d);font-size:1.6rem'}),ptimer(T.answer),
     ...as.map((m,k)=>answerBox(`r${r}_${m.i}`,m.prompt,as.length>1?`Prompt ${k+1} of ${as.length}`:null)),
@@ -166,7 +167,10 @@ function vVote(){
     }}); btns[side]=bt; return bt;
   };
   const status=h('div',{class:'locked',text:'Tap the funniest answer.',style:'color:#fff'});
-  return h('div',{style:'display:flex;flex-direction:column;gap:1rem'},ptimer(T.vote),h('div',{class:'pprompt',text:S.prompt}),mk('a'),mk('b'),status);
+  const box=h('div',{style:'display:flex;flex-direction:column;gap:1rem'},mk('a'),mk('b'));
+  const delay=Math.max(0,(S.t0||0)+2000-DB.now());
+  if(delay>0){ box.style.visibility='hidden'; status.textContent='Get ready...'; setTimeout(()=>{box.style.visibility='';status.textContent='Tap the funniest answer.';},delay); }
+  return h('div',{style:'display:flex;flex-direction:column;gap:1rem'},ptimer(T.vote+2),h('div',{class:'pprompt',text:S.prompt}),box,status);
 }
 function vReveal(){
   const rv=S.reveal||{}; const mine=[rv.a,rv.b].find(x=>x&&x.pid===pid);

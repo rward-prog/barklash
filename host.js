@@ -95,15 +95,20 @@ async function endSession(){
 }
 
 /* ---------- render ---------- */
+let known=null;
+function toast(msg){ const t=h('div',{class:'toast',text:msg}); document.body.append(t); sfx.join(); setTimeout(()=>t.remove(),4500); }
 function render(){
   const s=S();
-  const lg=document.getElementById('logo'); if(lg){const g=GAMES[s.game||'barklash']; lg.textContent=(s.phase==='lobby'||!g)?"Murphy's Game Night":g.name+'!';} const key=[s.phase,s.round,s.idx,s.seq].join('|');
+  const ids=Object.keys(R.players||{});
+  if(known&&s.phase!=='lobby')ids.filter(i=>!known.has(i)).forEach(i=>toast(((R.players[i]||{}).name||'Someone')+' joined the game!'));
+  known=new Set(ids);
+  const lg=document.getElementById('logo'); if(lg){const g=GAMES[s.game||'barklash']; lg.textContent=(s.phase==='lobby'||!g)?"Murphy's Game Night":(g.short||g.name)+'!';} const key=[s.phase,s.round,s.idx,s.seq].join('|');
   if(key!==viewKey){
     viewKey=key; if(lock!==null&&lock!==s.seq)lock=null; doneAt=0;
     stageEl.replaceChildren(); cur={patch(){},next:null};
     const g=s.game||'barklash';
     const BARK={answer:vAnswer,vote:vVote,reveal:vReveal,roundscore:vRoundScore,lashAnswer:vLashAnswer,lashVote:vLashVote,lashReveal:vLashReveal,final:vFinal};
-    const table=s.phase==='lobby'?{lobby:vLobby}:(g==='doodle'?DoodleHost.views:(g==='tees'&&window.TeesHost?TeesHost.views:BARK));
+    const table=s.phase==='lobby'?{lobby:vLobby}:(g==='doodle'?DoodleHost.views:(g==='makeup'?MakeupHost.views:(g==='tees'&&window.TeesHost?TeesHost.views:BARK)));
     const v=(table[s.phase]||(()=>h('div')))();
     stageEl.append(v);
   } else cur.patch();
@@ -140,6 +145,7 @@ function vLobby(){
   const chips=h('div',{class:'chips'});
   const startBtn=h('button',{class:'btn pink',text:'Start game',onclick:()=>{sfx.unlock();startGame();}});
   const hint=h('div',{class:'hint'});
+  const count=h('span',{class:'pcount'});
   const tiles=h('div',{class:'tiles'});
   const soon=g=>g.soon&&!(window.TeesHost);
   Object.entries(GAMES).forEach(([k,g])=>{
@@ -150,6 +156,9 @@ function vLobby(){
   const stepVal=h('b',{class:'sv'});
   const setSteps=d=>{const v=Math.max(3,Math.min(7,(+((R.settings||{}).steps)||5)+d));DB.set('rooms/'+code+'/settings/steps',v);};
   const stepper=h('div',{class:'stepper'},h('span',{text:'Chain length:'}),h('button',{class:'dbtn',onclick:()=>setSteps(-1),'aria-label':'Fewer steps',text:'\u2212'}),stepVal,h('button',{class:'dbtn',onclick:()=>setSteps(1),'aria-label':'More steps',text:'+'}),h('span',{class:'sm',text:'(never more than the number of players)'}));
+  const liarVal=h('b',{class:'sv'});
+  const setLiars=d=>{const v=Math.max(3,Math.min(8,(+((R.settings||{}).liars)||4)+d));DB.set('rooms/'+code+'/settings/liars',v);};
+  const liarStep=h('div',{class:'stepper'},h('span',{text:'Fake answers per question:'}),h('button',{class:'dbtn',onclick:()=>setLiars(-1),'aria-label':'Fewer',text:'\u2212'}),liarVal,h('button',{class:'dbtn',onclick:()=>setLiars(1),'aria-label':'More',text:'+'}),h('span',{class:'sm',text:'(big groups take turns)'}));
   cur.patch=()=>{
     const ps=plist(), g=R.pick||'barklash';
     const have=new Set([...chips.children].map(c=>c.dataset.id));
@@ -158,14 +167,16 @@ function vLobby(){
     [...tiles.children].forEach(t=>t.classList.toggle('on',t.dataset.game===g));
     stepper.style.display=g==='doodle'?'flex':'none';
     stepVal.textContent=Math.max(3,Math.min(7,+((R.settings||{}).steps)||5));
+    liarStep.style.display=g==='makeup'?'flex':'none'; liarVal.textContent=Math.max(3,Math.min(8,+((R.settings||{}).liars)||4));
+    count.textContent=ps.length+' / '+MAX_PLAYERS; count.classList.toggle('full',ps.length>=MAX_PLAYERS);
     startBtn.disabled=ps.length<MIN_PLAYERS;
-    startBtn.textContent='Start '+GAMES[g].name;
+    startBtn.textContent='Start '+(GAMES[g].short||GAMES[g].name);
     hint.textContent=ps.length<MIN_PLAYERS?`Need at least ${MIN_PLAYERS} players (${ps.length} so far).`:`${ps.length} players ready.${ps.length>=MAX_PLAYERS?' Room is full.':''}`;
   };
   cur.next=()=>{ if(!startBtn.disabled)startBtn.click(); };
   const el=h('div',{class:'lobby'},
     h('div',{},h('div',{class:'joinlabel',text:'On your computer, go to'}),h('div',{class:'joinurl',text:joinUrl()}),h('div',{class:'joinlabel',text:'and type this code:'}),h('div',{class:'bigcode',text:code}),murphy('puppy',pick(LINES.lobby),'')),
-    h('div',{},h('h2',{text:"Who's here?",style:'font-size:2.2rem'}),chips,h('h2',{text:'Pick a game',style:'font-size:1.8rem'}),tiles,stepper,h('div',{style:'margin-top:1rem'},startBtn),hint));
+    h('div',{},h('div',{class:'whohead'},h('h2',{text:"Who's here?",style:'font-size:2.2rem'}),count),chips,h('h2',{text:'Pick a game',style:'font-size:1.8rem'}),tiles,stepper,liarStep,h('div',{style:'margin-top:1rem'},startBtn),hint));
   setTimeout(cur.patch,0);
   return el;
 }
@@ -200,11 +211,12 @@ function votesIn(){
 function vVote(){
   const s=S(),b=s.ballot||{};
   const prog=h('div',{class:'progress'});
-  const mk=(side,cls)=>h('div',{class:'ans '+cls},h('button',{class:'hide',title:'Remove this answer',text:'Hide',onclick:()=>hideAnswer(side)}),h('div',{class:'txt',text:(b[side]||{}).text||''}));
+  const mk=(side,cls)=>h('div',{class:'ans later '+cls+(side==='a'?' l1':' l2')},h('button',{class:'hide',title:'Remove this answer',text:'Hide',onclick:()=>hideAnswer(side)}),h('div',{class:'txt',text:(b[side]||{}).text||''}));
   cur.patch=()=>{ const [n,t]=votesIn(); prog.textContent=`${n} of ${t} votes in`; };
   setTimeout(cur.patch,0);
+  setTimeout(()=>sfx.join(),1000); setTimeout(()=>sfx.join(),2000);
   return h('div',{},
-    h('div',{class:'roundhead'},h('div',{class:'sub',text:`Round ${s.round}, matchup ${s.idx+1} of ${s.count}`}),timerEl(T.vote)),
+    h('div',{class:'roundhead'},h('div',{class:'sub',text:`Round ${s.round}, matchup ${s.idx+1} of ${s.count}`}),timerEl(T.vote+2)),
     h('div',{class:'promptcard',text:s.prompt}),
     h('div',{class:'duel'},mk('a','a'),mk('b','b')),
     h('div',{class:'bottomrow'},murphy('judge',pick(LINES.vote)),prog));
@@ -354,6 +366,7 @@ async function guard(fn){
 function startGame(){
   const g=R.pick||'barklash';
   if(g==='doodle')return DoodleHost.start();
+  if(g==='makeup')return MakeupHost.start();
   if(g==='tees'&&window.TeesHost)return TeesHost.start();
   return startBarklash();
 }
@@ -373,7 +386,7 @@ async function beginVote(r,i){
   if(!m)return commit({state:{phase:'roundscore',round:r,seq:seqNext()}});
   const key=`r${r}_${i}`, ans=(R.answers&&R.answers[key])||{}, hid=(R.hidden&&R.hidden[key])||{};
   const ta=hid[m.a]?'':okText(ans[m.a]), tb=hid[m.b]?'':okText(ans[m.b]);
-  if(ta&&tb)return commit({state:{phase:'vote',round:r,idx:i,seq:seqNext(),endsAt:DB.now()+T.vote*1000,prompt:m.prompt,count:ms.length,ballot:{a:{text:ta},b:{text:tb}}}});
+  if(ta&&tb){ const t0=DB.now(); return commit({state:{phase:'vote',round:r,idx:i,seq:seqNext(),t0,endsAt:t0+(T.vote+2)*1000,prompt:m.prompt,count:ms.length,ballot:{a:{text:ta},b:{text:tb}}}}); }
   return finishMatchup(r,i);
 }
 function finishMatchup(r,i,hidePid){
@@ -440,16 +453,16 @@ async function toFinal(){ await guard(()=>commit({state:{phase:'final',seq:seqNe
 function toLobby(){return playAgain();}
 async function playAgain(){
   await guard(async()=>{
-    const u={plan:null,answers:null,votes:null,hidden:null,lashmap:null,lashOwn:null,lashPrompt:null,doodle:null,tees:null,state:{phase:'lobby',seq:seqNext()}};
-    plist().forEach(p=>u['players/'+p.id+'/score']=0);
+    const u={plan:null,answers:null,votes:null,hidden:null,lashmap:null,lashOwn:null,lashPrompt:null,doodle:null,tees:null,mk:null,state:{phase:'lobby',seq:seqNext()}};
+    plist().forEach(p=>{u['players/'+p.id+'/score']=0;u['players/'+p.id+'/late']=null;});
     await commit(u);
   });
 }
 
 /* ---------- referee loop ---------- */
 function allAnswered(r){ const ms=matchups(r); if(!ms.length)return false; return ms.every(m=>{const a=(R.answers&&R.answers[`r${r}_${m.i}`])||{};return clean(a[m.a])&&clean(a[m.b]);}); }
-function allLash(){ const a=(R.answers&&R.answers.L)||{}; const ps=plist(); return ps.length&&ps.every(p=>clean(a[p.id])); }
-function allLashVoted(){ const v=(R.votes&&R.votes.L)||{}; const ps=plist(); return ps.length&&ps.every(p=>v[p.id]); }
+function allLash(){ const a=(R.answers&&R.answers.L)||{}; const ps=plist().filter(p=>!p.late||clean(a[p.id])); return ps.length&&ps.every(p=>clean(a[p.id])); }
+function allLashVoted(){ const v=(R.votes&&R.votes.L)||{}; const ps=plist().filter(p=>!p.late||v[p.id]); return ps.length&&ps.every(p=>v[p.id]); }
 function readyThen(cond,fn){
   if(cond){ if(!doneAt)doneAt=Date.now(); if(Date.now()-doneAt>1200)fn(); } else doneAt=0;
 }
@@ -457,6 +470,7 @@ function tick(){
   updateTimers();
   const s=S();
   if(s.game==='doodle'&&s.phase!=='lobby'){DoodleHost.tick(s);return;}
+  if(s.game==='makeup'&&s.phase!=='lobby'){MakeupHost.tick(s);return;}
   if(s.game==='tees'&&s.phase!=='lobby'&&window.TeesHost){TeesHost.tick(s);return;}
   if(!s.phase||lock===s.seq)return;
   const t=DB.now();

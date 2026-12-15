@@ -52,7 +52,7 @@ const DoodleHost=(()=>{
   function vStep(){
     const st=S(),s=st.step,total=N(),isDraw=st.kind==='draw';
     const grid=h('div',{class:'chipgrid'});
-    plist().forEach(p=>grid.append(h('span',{class:'chip','data-id':p.id,text:p.name})));
+    plist().filter(p=>order().includes(p.id)).forEach(p=>grid.append(h('span',{class:'chip','data-id':p.id,text:p.name})));
     cur.patch=()=>{const d=doneSet(s);[...grid.children].forEach(c=>c.classList.toggle('done',d.has(c.dataset.id)));};
     setTimeout(cur.patch,0);
     const title=s===1?'Draw your starting prompt!':(isDraw?'Draw what the words say!':'Describe the drawing!');
@@ -77,17 +77,18 @@ const DoodleHost=(()=>{
 
   function entryView(c,s,big){
     const nm=n=>pname(n);
+    const sz=big===true?' big':(big==='med'?' med':'');
     if(s===0){
-      return {who:nm(order()[c])+"'s starting prompt",node:h('div',{class:'dtext'+(big?' big':''),text:(plan().prompts||{})['c'+c]||''}),type:'text'};
+      return {who:nm(order()[c])+"'s starting prompt",node:h('div',{class:'dtext'+sz,text:(plan().prompts||{})['c'+c]||''}),type:'text'};
     }
     const e=entry(c,s)||{},kind=kindOf(s),by=e.by||performer(c,s);
     if(kind==='draw'){
       const bad=isHidden(c,s)||e.skip||!e.data;
-      const node=bad?h('div',{class:'dnone'+(big?' big':''),text:isHidden(c,s)?'(drawing removed)':'(no drawing)'}):Draw.viewer(e.data,big?'big':'mini');
+      const node=bad?h('div',{class:'dnone'+sz,text:isHidden(c,s)?'(drawing removed)':'(no drawing)'}):Draw.viewer(e.data,sz?sz.trim():'mini');
       return {who:nm(by)+' drew',node,type:'draw',bad};
     }
     const t=clean(e.data); const okT=t&&isClean(t);
-    return {who:nm(by)+' wrote',node:h('div',{class:'dtext'+(big?' big':''),text:e.skip?'(ran out of time)':(okT?t:'(removed)')}),type:'text'};
+    return {who:nm(by)+' wrote',node:h('div',{class:'dtext'+sz,text:e.skip?'(ran out of time)':(okT?t:'(removed)')}),type:'text'};
   }
   function vShow(){
     const st=S(),c=st.chain,total=N();
@@ -104,10 +105,19 @@ const DoodleHost=(()=>{
       const k=S().k||0; const sig=[...Array(k+1).keys()].map(s=>isHidden(c,s)?1:0).join('');
       if(k===shown&&sig===hidSig)return;
       const isNew=k!==shown; shown=k; hidSig=sig;
-      prev.replaceChildren(...[...Array(k).keys()].map(s=>{const v=entryView(c,s,false);return h('div',{class:'dmini'},h('div',{class:'dwho',text:v.who}),v.node);}));
-      const v=entryView(c,k,true);
-      const card=h('div',{class:'dbig'+(isNew?' pop2':'')},h('div',{class:'dwho big',text:v.who}),v.node);
-      if(k>0&&kindOf(k)==='draw')card.append(h('button',{class:'hide',text:'Hide',onclick:()=>DB.set(`rooms/${code}/doodle/hidden/c${c}_s${k}`,true)}));
+      const combo=k>=2&&kindOf(k)==='text';           // describing step: show the drawing it describes, big
+      const upto=combo?k-1:k;
+      prev.replaceChildren(...(combo?[]:[...Array(upto).keys()]).map(s=>{const v=entryView(c,s,false);return h('div',{class:'dmini'},h('div',{class:'dwho',text:v.who}),v.node);}));
+      const card=h('div',{class:'dbig'+(isNew?' pop2':'')});
+      if(combo){
+        const dv=entryView(c,k-1,'med'),tv=entryView(c,k,'med');
+        card.append(h('div',{class:'dwho big',text:dv.who}),dv.node,h('div',{class:'dwho big',text:tv.who}),tv.node);
+        card.append(h('button',{class:'hide',text:'Hide drawing',onclick:()=>DB.set(`rooms/${code}/doodle/hidden/c${c}_s${k-1}`,true)}));
+      } else {
+        const v=entryView(c,k,true);
+        card.append(h('div',{class:'dwho big',text:v.who}),v.node);
+        if(k>0&&kindOf(k)==='draw')card.append(h('button',{class:'hide',text:'Hide',onclick:()=>DB.set(`rooms/${code}/doodle/hidden/c${c}_s${k}`,true)}));
+      }
       curBox.replaceChildren(card);
       nextBtn.textContent=k<total?(k===0?'Show the first drawing':'Next'):'Back to chains';
       if(isNew)sfx.reveal();

@@ -174,7 +174,7 @@ textarea.inp{resize:none;min-height:5.5rem;line-height:1.25}
 .lashgrid.dense .lrow{font-size:1.1rem;padding:.4rem .7rem}
 
 /* ---------- game picker ---------- */
-.tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:.8rem;margin:.6rem 0 .5rem}
+.tiles{display:grid;grid-template-columns:repeat(2,1fr);gap:.8rem;margin:.6rem 0 .5rem}
 .tile{display:flex;align-items:center;gap:.7rem;text-align:left;background:rgba(255,255,255,.12);color:#fff;border:.2rem solid rgba(255,255,255,.35);border-radius:1rem;padding:.55rem .7rem;cursor:pointer;font-weight:800}
 .tile img{width:3.4rem;height:3.4rem;object-fit:cover;border-radius:.7rem;border:.15rem solid #fff;flex:none}
 .tile .tn{font-family:var(--font-d);font-size:1.15rem;line-height:1.05}
@@ -253,3 +253,40 @@ textarea.inp{resize:none;min-height:5.5rem;line-height:1.25}
 @media (min-width:520px){.offgrid{grid-template-columns:1fr 1fr}}
 
 .scard{width:fit-content;max-width:100%}
+
+.toast{position:fixed;right:1.4rem;bottom:1.4rem;z-index:20;font-family:var(--font-d);font-size:1.4rem;background:var(--mint);color:var(--ink);border:.22rem solid var(--ink);border-radius:999px;padding:.4rem 1.2rem;box-shadow:.3rem .35rem 0 var(--ink);animation:pop .45s cubic-bezier(.2,1.8,.4,1)}
+
+.whohead{display:flex;align-items:center;gap:1rem}
+.pcount{font-family:var(--font-d);font-size:2rem;background:var(--mint);color:var(--ink);border:.22rem solid var(--ink);border-radius:999px;padding:0 1rem;box-shadow:.2rem .25rem 0 var(--ink);min-width:5.5rem;text-align:center}
+.pcount.full{background:var(--pink);color:#fff}
+
+.dview.med{width:min(32rem,calc((100vh - 28.5rem) * 1.3333))}
+.dnone.med{width:min(32rem,calc((100vh - 28.5rem) * 1.3333))}
+.dtext.med{font-size:2.1rem;padding:.2rem 1rem;max-width:40rem}
+.dbig .hide{opacity:0}.dbig:hover .hide{opacity:1}
+
+.dprev:empty{display:none}
+
+/* matchup entrance: prompt first, then answer A at 1s, answer B at 2s */
+.ans.a{--rot:-1.2deg}.ans.b{--rot:1.2deg}
+.ans.later{opacity:0}
+.ans.l1{animation:ansin .55s cubic-bezier(.2,1.5,.4,1) 1s both}
+.ans.l2{animation:ansin .55s cubic-bezier(.2,1.5,.4,1) 2s both}
+@keyframes ansin{from{opacity:0;transform:translateY(2.5rem) scale(.8) rotate(var(--rot))}to{opacity:1;transform:rotate(var(--rot))}}
+
+/* ---------- Make 'Em Up ---------- */
+.promptcard.mkbig{font-size:3.4rem;padding:2.2rem 2.4rem;margin:1.4rem auto;max-width:62rem}
+.dblbadge{display:inline-block;font-family:var(--font-d);font-size:1.6rem;background:var(--pink);color:#fff;border:.2rem solid var(--ink);border-radius:999px;padding:.1rem 1.1rem;box-shadow:.2rem .25rem 0 var(--ink);transform:rotate(-2deg)}
+.dblbadge.center{align-self:center}
+.mkgrid{display:grid;grid-template-columns:repeat(2,1fr);gap:.8rem 1.4rem;margin:.4rem 0}
+.mkopt{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.25rem;min-height:3.9rem;background:#fff;color:var(--ink);border:.25rem solid var(--ink);border-radius:1rem;box-shadow:.3rem .35rem 0 var(--ink);padding:.5rem 1rem;font-family:var(--font-d);font-size:1.9rem;line-height:1.1;text-align:center;word-break:break-word}
+.mkgrid.dense .mkopt{font-size:1.5rem;min-height:3.2rem;padding:.3rem .8rem}
+.mkopt.later{opacity:0;animation:mkin .5s cubic-bezier(.2,1.5,.4,1) both}
+@keyframes mkin{from{opacity:0;transform:translateY(1.5rem) scale(.85)}to{opacity:1;transform:none}}
+.mkopt.removed{opacity:.5;font-style:italic}
+.mkopt:hover .hide{opacity:1}
+.mkopt.rv.lie{background:var(--sky)}
+.mkopt.rv.truth{background:var(--mint);animation:win .7s cubic-bezier(.2,1.6,.4,1) both;z-index:1}
+.mkinfo{display:flex;flex-wrap:wrap;gap:.3rem .8rem;align-items:center;justify-content:center;font-family:var(--font-b);font-size:1rem;font-weight:800;animation:enter .35s ease-out}
+.mkby{background:var(--ink);color:#fff;border-radius:999px;padding:0 .8rem}
+.mkpts{font-family:var(--font-d);font-size:1.3rem;background:#fff;border:.15rem solid var(--ink);border-radius:999px;padding:0 .7rem}
