@@ -80,7 +80,7 @@ function buildChrome(){
   muteBtn=h('button',{class:'ghost',onclick:()=>{muted=!muted;localStorage.setItem('qm_mute',muted?'1':'0');sfx.unlock();paintMute();}});
   endBtn=h('button',{class:'ghost',onclick:endSession});
   stageEl=h('main',{class:'stage',id:'stage'});
-  app.append(h('header',{class:'top'},h('div',{class:'logo',text:'Barklash!'}),h('div',{class:'topright'},muteBtn,endBtn,codePill)),stageEl);
+  app.append(h('header',{class:'top'},h('div',{class:'logo',id:'logo',text:"Murphy's Game Night"}),h('div',{class:'topright'},muteBtn,endBtn,codePill)),stageEl);
   paintMute(); endBtn.textContent='End session';
 }
 function paintMute(){muteBtn.textContent=muted?'Sound: off':'Sound: on';}
@@ -96,11 +96,15 @@ async function endSession(){
 
 /* ---------- render ---------- */
 function render(){
-  const s=S(); const key=[s.phase,s.round,s.idx,s.seq].join('|');
+  const s=S();
+  const lg=document.getElementById('logo'); if(lg){const g=GAMES[s.game||'barklash']; lg.textContent=(s.phase==='lobby'||!g)?"Murphy's Game Night":g.name+'!';} const key=[s.phase,s.round,s.idx,s.seq].join('|');
   if(key!==viewKey){
     viewKey=key; if(lock!==null&&lock!==s.seq)lock=null; doneAt=0;
     stageEl.replaceChildren(); cur={patch(){},next:null};
-    const v=({lobby:vLobby,answer:vAnswer,vote:vVote,reveal:vReveal,roundscore:vRoundScore,lashAnswer:vLashAnswer,lashVote:vLashVote,lashReveal:vLashReveal,final:vFinal}[s.phase]||(()=>h('div')))();
+    const g=s.game||'barklash';
+    const BARK={answer:vAnswer,vote:vVote,reveal:vReveal,roundscore:vRoundScore,lashAnswer:vLashAnswer,lashVote:vLashVote,lashReveal:vLashReveal,final:vFinal};
+    const table=s.phase==='lobby'?{lobby:vLobby}:(g==='doodle'?DoodleHost.views:(g==='tees'&&window.TeesHost?TeesHost.views:BARK));
+    const v=(table[s.phase]||(()=>h('div')))();
     stageEl.append(v);
   } else cur.patch();
   updateTimers();
@@ -136,18 +140,32 @@ function vLobby(){
   const chips=h('div',{class:'chips'});
   const startBtn=h('button',{class:'btn pink',text:'Start game',onclick:()=>{sfx.unlock();startGame();}});
   const hint=h('div',{class:'hint'});
+  const tiles=h('div',{class:'tiles'});
+  const soon=g=>g.soon&&!(window.TeesHost);
+  Object.entries(GAMES).forEach(([k,g])=>{
+    tiles.append(h('button',{class:'tile','data-game':k,disabled:soon(g),onclick:()=>{sfx.unlock();DB.set('rooms/'+code+'/pick',k);}},
+      h('img',{src:IMG(g.mood),alt:'',width:64,height:64}),
+      h('div',{},h('div',{class:'tn',text:g.name}),h('div',{class:'td',text:soon(g)?'Coming next!':g.desc}))));
+  });
+  const stepVal=h('b',{class:'sv'});
+  const setSteps=d=>{const v=Math.max(3,Math.min(7,(+((R.settings||{}).steps)||5)+d));DB.set('rooms/'+code+'/settings/steps',v);};
+  const stepper=h('div',{class:'stepper'},h('span',{text:'Chain length:'}),h('button',{class:'dbtn',onclick:()=>setSteps(-1),'aria-label':'Fewer steps',text:'\u2212'}),stepVal,h('button',{class:'dbtn',onclick:()=>setSteps(1),'aria-label':'More steps',text:'+'}),h('span',{class:'sm',text:'(never more than the number of players)'}));
   cur.patch=()=>{
-    const ps=plist();
+    const ps=plist(), g=R.pick||'barklash';
     const have=new Set([...chips.children].map(c=>c.dataset.id));
-    ps.forEach(p=>{ if(!have.has(p.id)){ chips.append(h('span',{class:'chip pop','data-id':p.id,text:p.name})); sfx.join(); } });
-    [...chips.children].forEach(c=>{ const p=(R.players||{})[c.dataset.id]; if(!p)c.remove(); else c.textContent=p.name; });
+    ps.forEach(p=>{ if(!have.has(p.id)){ chips.append(h('span',{class:'chip pop','data-id':p.id},h('span',{class:'nm',text:p.name}),h('button',{class:'kick',title:'Remove '+p.name,'aria-label':'Remove '+p.name,text:'\u00d7',onclick:()=>DB.remove(`rooms/${code}/players/${p.id}`)}))); sfx.join(); } });
+    [...chips.children].forEach(c=>{ const p=(R.players||{})[c.dataset.id]; if(!p)c.remove(); else c.querySelector('.nm').textContent=p.name; });
+    [...tiles.children].forEach(t=>t.classList.toggle('on',t.dataset.game===g));
+    stepper.style.display=g==='doodle'?'flex':'none';
+    stepVal.textContent=Math.max(3,Math.min(7,+((R.settings||{}).steps)||5));
     startBtn.disabled=ps.length<MIN_PLAYERS;
-    hint.textContent=ps.length<MIN_PLAYERS?`Need at least ${MIN_PLAYERS} players (${ps.length} so far).`:`${ps.length} players ready. ${ps.length<MAX_PLAYERS?'Waiting for anyone else...':'Room is full.'}`;
+    startBtn.textContent='Start '+GAMES[g].name;
+    hint.textContent=ps.length<MIN_PLAYERS?`Need at least ${MIN_PLAYERS} players (${ps.length} so far).`:`${ps.length} players ready.${ps.length>=MAX_PLAYERS?' Room is full.':''}`;
   };
   cur.next=()=>{ if(!startBtn.disabled)startBtn.click(); };
   const el=h('div',{class:'lobby'},
-    h('div',{},h('div',{class:'joinlabel',text:'On your computer, go to'}),h('div',{class:'joinurl',text:joinUrl()}),h('div',{class:'joinlabel',text:'and type this code:'}),h('div',{class:'bigcode',text:code})),
-    h('div',{},h('h2',{text:"Who's here?",style:'font-size:2.4rem'}),chips,startBtn,hint,murphy('puppy',pick(LINES.lobby),'')));
+    h('div',{},h('div',{class:'joinlabel',text:'On your computer, go to'}),h('div',{class:'joinurl',text:joinUrl()}),h('div',{class:'joinlabel',text:'and type this code:'}),h('div',{class:'bigcode',text:code}),murphy('puppy',pick(LINES.lobby),'')),
+    h('div',{},h('h2',{text:"Who's here?",style:'font-size:2.2rem'}),chips,h('h2',{text:'Pick a game',style:'font-size:1.8rem'}),tiles,stepper,h('div',{style:'margin-top:1rem'},startBtn),hint));
   setTimeout(cur.patch,0);
   return el;
 }
@@ -231,7 +249,7 @@ function countUp(el,to,dur,delay){
 function leaderboard(showGain){
   const ps=plist().slice().sort((a,b)=>(b.score||0)-(a.score||0)||(a.name>b.name?1:-1));
   const max=Math.max(1,...ps.map(p=>p.score||0));
-  const lb=h('div',{class:'lb'});
+  const lb=h('div',{class:'lb'+(ps.length>10?' dense':''),style:ps.length>10?`--rows:${Math.ceil(ps.length/2)}`:''});
   ps.forEach((p,i)=>lb.append(h('div',{class:'lbrow'},h('span',{text:i+1}),h('span',{class:'nm',text:p.name}),h('div',{class:'bar'},h('i',{'data-w':Math.max(2,Math.round((p.score||0)/max*100))})),h('span',{class:'sc',text:p.score||0}))));
   setTimeout(()=>lb.querySelectorAll('i').forEach(i=>i.style.width=i.dataset.w+'%'),60);
   return lb;
@@ -260,7 +278,7 @@ function vLashAnswer(){
 function vLashVote(){
   const s=S(); const items=((s.ballot||{}).items)||{};
   const prog=h('div',{class:'progress'});
-  const grid=h('div',{class:'lashgrid'});
+  const grid=h('div',{class:'lashgrid'+(Object.keys(items).length>10?' dense':'')});
   Object.keys(items).sort((a,b)=>+a.slice(1)-+b.slice(1)).forEach(id=>{
     const it=items[id];
     grid.append(h('div',{class:'lrow','data-id':id},h('span',{text:it.text||'(answer removed)'}),h('button',{class:'hide',text:'Hide',onclick:()=>DB.update(`rooms/${code}/state/ballot/items/${id}`,{hidden:true,text:''})})));
@@ -277,7 +295,7 @@ function vLashVote(){
     h('div',{class:'bottomrow'},murphy('sideeye',pick(LINES.lashvote)),prog));
 }
 function vLashReveal(){
-  const s=S(),rv=s.reveal||{},rows=rv.rows||[];
+  const s=S(),rv=s.reveal||{},allRows=rv.rows||[],rows=allRows.slice(0,6);
   const list=h('div',{class:'lrev'});
   const n=rows.length;
   rows.forEach((x,i)=>{
@@ -290,7 +308,7 @@ function vLashReveal(){
   const btn=h('button',{class:'btn pink',text:'Final scores',onclick:()=>{sfx.unlock();toFinal();}});
   cur.next=()=>btn.click();
   setTimeout(()=>{ for(let i=0;i<n;i++)setTimeout(()=>sfx.reveal(),(n-1-i)*1600); },0);
-  return h('div',{},h('div',{class:'roundhead'},h('h1',{text:'Last Lash results'})),h('div',{class:'sub',text:rv.prompt}),list,h('div',{class:'bottomrow'},murphy('shock','Whoa. Look at that!'),btn));
+  return h('div',{},h('div',{class:'roundhead'},h('h1',{text:'Last Lash results'})),h('div',{class:'sub',text:rv.prompt+(allRows.length>6?`  (top 6 of ${allRows.length} shown)`:'')}),list,h('div',{class:'bottomrow'},murphy('shock','Whoa. Look at that!'),btn));
 }
 
 const CROWN='<svg class="crown" viewBox="0 0 64 44" xmlns="http://www.w3.org/2000/svg"><path d="M4 38 L8 10 L22 24 L32 4 L42 24 L56 10 L60 38 Z" fill="#ffd93d" stroke="#1f1147" stroke-width="4" stroke-linejoin="round"/><circle cx="8" cy="9" r="4" fill="#ff4d94" stroke="#1f1147" stroke-width="2.5"/><circle cx="32" cy="4" r="4" fill="#2fe3b0" stroke="#1f1147" stroke-width="2.5"/><circle cx="56" cy="9" r="4" fill="#41b9ff" stroke="#1f1147" stroke-width="2.5"/></svg>';
@@ -299,9 +317,9 @@ function vFinal(){
   const col=(p,cls,crown)=>{ if(!p)return h('div',{class:'pcol '+cls}); const c=h('div',{class:'pcol '+cls});
     if(crown){const w=h('div');w.innerHTML=CROWN;c.append(w.firstChild);}
     c.append(h('div',{class:'pn',text:p.name}),h('div',{class:'blk'},h('b',{text:p.score||0}),h('span',{text:cls==='p1'?'1st':cls==='p2'?'2nd':'3rd'}))); return c; };
-  const rest=h('div',{class:'lb'});
+  const rest=h('div',{class:'lb'+(ps.length>11?' dense':''),style:ps.length>11?`--rows:${Math.ceil((ps.length-3)/2)}`:''});
   ps.slice(3).forEach((p,i)=>rest.append(h('div',{class:'lbrow',style:'grid-template-columns:2.4rem 1fr 4rem'},h('span',{text:i+4}),h('span',{text:p.name}),h('span',{class:'sc',text:p.score||0}))));
-  const again=h('button',{class:'btn pink',text:'Play again',onclick:()=>playAgain()});
+  const again=h('button',{class:'btn pink',text:'Back to game menu',onclick:()=>playAgain()});
   const el=h('div',{},h('div',{class:'roundhead'},h('h1',{text:'Final scores'})),
     h('div',{class:'final'},h('div',{class:'podium'},col(ps[1],'p2'),col(ps[0],'p1',true),col(ps[2],'p3')),h('div',{},rest,h('div',{style:'margin-top:1rem'},murphy('stick',pick(LINES.final))))),
     h('div',{class:'bottomrow'},h('span'),again));
@@ -313,6 +331,8 @@ function vFinal(){
 
 /* ---------- game flow (host is the referee) ---------- */
 function makePlan(pids,prompts){
+  // One prompt per player per round: players are paired up, each pair answers the same prompt.
+  // With an odd count, one player also gets a second prompt.
   const plan={},prev=new Set(); let pi=0;
   for(const r of [1,2]){
     let pairs;
@@ -331,12 +351,18 @@ async function guard(fn){
   const s=S(); if(lock===s.seq)return; lock=s.seq;
   try{ await fn(); }catch(e){ lock=null; banner('Hiccup talking to the server. Trying again...'); setTimeout(()=>{const b=document.getElementById('banner');if(b)b.remove();},3000); }
 }
-async function startGame(){
+function startGame(){
+  const g=R.pick||'barklash';
+  if(g==='doodle')return DoodleHost.start();
+  if(g==='tees'&&window.TeesHost)return TeesHost.start();
+  return startBarklash();
+}
+async function startBarklash(){
   const ps=plist(); if(ps.length<MIN_PLAYERS)return;
   await guard(async()=>{
     const plan=makePlan(ps.map(p=>p.id),shuffle(PROMPTS));
     const u={plan,lashPrompt:pick(LASH_PROMPTS),answers:null,votes:null,hidden:null,lashmap:null,lashOwn:null,
-      state:{phase:'answer',round:1,seq:seqNext(),endsAt:DB.now()+T.answer*1000}};
+      state:{game:'barklash',phase:'answer',round:1,seq:seqNext(),endsAt:DB.now()+T.answer*1000}};
     ps.forEach(p=>u['players/'+p.id+'/score']=0);
     await commit(u); sfx.start();
   });
@@ -411,9 +437,10 @@ async function endLashVote(){
   });
 }
 async function toFinal(){ await guard(()=>commit({state:{phase:'final',seq:seqNext()}})); }
+function toLobby(){return playAgain();}
 async function playAgain(){
   await guard(async()=>{
-    const u={plan:null,answers:null,votes:null,hidden:null,lashmap:null,lashOwn:null,lashPrompt:null,state:{phase:'lobby',seq:seqNext()}};
+    const u={plan:null,answers:null,votes:null,hidden:null,lashmap:null,lashOwn:null,lashPrompt:null,doodle:null,tees:null,state:{phase:'lobby',seq:seqNext()}};
     plist().forEach(p=>u['players/'+p.id+'/score']=0);
     await commit(u);
   });
@@ -428,7 +455,10 @@ function readyThen(cond,fn){
 }
 function tick(){
   updateTimers();
-  const s=S(); if(!s.phase||lock===s.seq)return;
+  const s=S();
+  if(s.game==='doodle'&&s.phase!=='lobby'){DoodleHost.tick(s);return;}
+  if(s.game==='tees'&&s.phase!=='lobby'&&window.TeesHost){TeesHost.tick(s);return;}
+  if(!s.phase||lock===s.seq)return;
   const t=DB.now();
   switch(s.phase){
     case 'answer': if(t>=s.endsAt)endAnswer(); else readyThen(allAnswered(s.round),endAnswer); break;

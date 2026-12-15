@@ -1,7 +1,7 @@
 'use strict';
 const app=document.getElementById('app');
 const SES='qm_session';
-let code=null,pid=null,myname='',S=undefined,PL={},PLAN=null,OWN=null,unsubs=[],viewKey='',cur={patch(){}},mainEl,hbTimer=null;
+let TPR=null,DPLAN=null,plLoaded=false,code=null,pid=null,myname='',S=undefined,PL={},PLAN=null,OWN=null,unsubs=[],viewKey='',cur={patch(){}},mainEl,hbTimer=null;
 const locked={};   // answer key -> text I locked in
 let myVote=null;   // matchup vote side
 let picks=[];      // last lash picks (item ids, in rank order)
@@ -9,7 +9,7 @@ let picks=[];      // last lash picks (item ids, in rank order)
 /* ---------- boot ---------- */
 function chrome(){
   mainEl=h('main',{class:'pmain'});
-  app.replaceChildren(h('header',{class:'ptop'},h('div',{class:'logo',text:'Barklash!'}),h('button',{class:'ghost',text:'Leave',onclick:leave})),mainEl);
+  app.replaceChildren(h('header',{class:'ptop'},h('div',{class:'logo',text:"Murphy's Game Night"}),h('button',{class:'ghost',text:'Leave',onclick:leave})),mainEl);
 }
 function leave(){ sessionStorage.removeItem(SES); location.href=location.pathname; }
 function show(el){ mainEl.replaceChildren(el); }
@@ -71,9 +71,11 @@ function joinForm(msg){
 function attach(){
   unsubs.forEach(f=>f()); unsubs=[];
   unsubs.push(DB.on(`rooms/${code}/state`,v=>{S=v;render();}));
-  unsubs.push(DB.on(`rooms/${code}/players`,v=>{PL=v||{};render();}));
+  unsubs.push(DB.on(`rooms/${code}/players`,v=>{PL=v||{};plLoaded=true;render();}));
   unsubs.push(DB.on(`rooms/${code}/plan`,v=>{PLAN=v;render();}));
   unsubs.push(DB.on(`rooms/${code}/lashOwn/${pid}`,v=>{OWN=v;render();}));
+  unsubs.push(DB.on(`rooms/${code}/doodle/plan`,v=>{DPLAN=v;render();}));
+  unsubs.push(DB.on(`rooms/${code}/tees/prompts/${pid}`,v=>{TPR=v;render();}));
   clearInterval(hbTimer);
   hbTimer=setInterval(()=>{ if(PL[pid])DB.update(`rooms/${code}/players/${pid}`,{seen:DB.now()}).catch(()=>{}); },5000);
   setInterval(paintTimers,250);
@@ -83,11 +85,13 @@ function attach(){
 function render(){
   if(S===undefined)return;
   if(S===null||S.phase==='ended'){ if(viewKey!=='ended'){viewKey='ended';show(wait('nap','Game over!','Thanks for playing. Great job.'));} return; }
-  const key=[S.phase,S.round,S.idx,S.seq,(PLAN&&S.round&&PLAN['r'+S.round])?1:0].join('|');
+  if(plLoaded&&!PL[pid]){ if(viewKey!=='kicked'){ viewKey='kicked'; sessionStorage.removeItem(SES); unsubs.forEach(f=>f()); unsubs=[]; clearInterval(hbTimer); show(h('div',{style:'display:flex;flex-direction:column;gap:1rem'},wait('worried','You were removed from the game.','Ask Mr. Ward if that was a mistake.'),h('button',{class:'btn',text:'Back to join screen',onclick:()=>{location.href=location.pathname;}}))); } return; }
+  const isD=(S.game==='doodle'||S.game==='tees')&&S.phase!=='lobby';
+  const key=[S.phase,S.round,S.idx,S.seq,(PLAN&&S.round&&PLAN['r'+S.round])?1:0,isD&&(S.game==='tees'?(TPR?1:0):(DPLAN?1:0))].join('|');
   if(key!==viewKey){
     viewKey=key; cur={patch(){}};
     if(S.phase!=='vote'||true){ /* per-phase local state resets on new key */ }
-    const f=({lobby:vLobby,answer:vAnswer,vote:vVote,reveal:vReveal,roundscore:vScore,lashAnswer:vLashAnswer,lashVote:vLashVote,lashReveal:vLashReveal,final:vFinal}[S.phase]||(()=>wait('puppy','...')))
+    const f=isD?(()=>S.game==='tees'?TeesPlayer.view():DoodlePlayer.view()):({lobby:vLobby,answer:vAnswer,vote:vVote,reveal:vReveal,roundscore:vScore,lashAnswer:vLashAnswer,lashVote:vLashVote,lashReveal:vLashReveal,final:vFinal}[S.phase]||(()=>wait('puppy','...')))
     show(f());
   } else cur.patch();
   paintTimers();
